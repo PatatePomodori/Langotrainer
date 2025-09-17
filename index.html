@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>LangoTrainer</title>
+  <style>
+    :root { --bg:#0f1116; --fg:#e6e6e6; --muted:#9aa0a6; --acc:#7aa2f7; --card:#151823; --border:#24283b; --ok:#86efac; }
+    *{box-sizing:border-box} html,body{height:100%}
+    body{margin:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,"Helvetica Neue",Arial,"Noto Sans",sans-serif;
+      color:var(--fg);background:radial-gradient(1200px 600px at 80% -10%,#1a1f2e,var(--bg))}
+    header{padding:16px 20px;border-bottom:1px solid var(--border);position:sticky;top:0;background:rgba(15,17,22,.9);backdrop-filter:blur(6px);z-index:5}
+    header h1{margin:0;font-size:20px;letter-spacing:.2px}
+    main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px}
+    @media (max-width:900px){main{grid-template-columns:1fr}}
+    .panel{background:linear-gradient(180deg,rgba(33,38,53,.75),rgba(21,24,35,.75));border:1px solid var(--border);border-radius:14px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+    .panel h2{margin:0 0 10px;font-size:14px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)}
+    .grid{display:grid;gap:12px}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    @media (max-width:600px){.row{grid-template-columns:1fr}}
+    label,.field{display:block}
+    input[type=file],input[type=number],select,button,input[type=range]{width:100%;background:#0d1220;color:var(--fg);border:1px solid var(--border);border-radius:12px;padding:12px 14px;font:inherit}
+    input[type=range]{padding:10px 0;height:42px}
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;user-select:none;touch-action:manipulation}
+    .btn.primary{background:linear-gradient(180deg,#2b3550,#1d253b);border-color:#2b3550}
+    .btn.ghost{background:#0d1220}
+    .btn-lg{font-size:16px;padding:12px 16px;border-radius:12px}
+    .controls{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;align-items:center}
+    @media (max-width:700px){.controls{grid-template-columns:repeat(2,1fr)}}
+    .pill{font-size:13px;color:var(--muted);background:#0b0f19;border:1px solid var(--border);padding:6px 8px;border-radius:999px;text-align:center}
+    .wave-wrap{position:relative;height:200px;border:1px solid var(--border);border-radius:14px;overflow:hidden;background:#0a0f1a}
+    @media (max-width:600px){.wave-wrap{height:160px}}
+    canvas{display:block;width:100%;height:100%}
+    .progress{height:8px;background:#0d1220;border-radius:999px;overflow:hidden;border:1px solid var(--border)}
+    .progress>span{display:block;height:100%;background:linear-gradient(90deg,var(--ok),#60a5fa);width:0%}
+    .list{max-height:360px;overflow:auto;border:1px dashed var(--border);border-radius:12px;padding:6px;background:#0d1220}
+    .item{padding:10px;border-radius:10px;cursor:pointer;display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
+    .item:hover{background:rgba(122,162,247,.08)}
+    .item.active{outline:1px solid var(--acc);background:rgba(122,162,247,.12)}
+    .kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;background:#0b0f19;border:1px solid var(--border);border-radius:6px;padding:2px 6px;font-size:12px}
+    details summary{cursor:pointer}
+  </style>
+</head>
+<body>
+  <header><h1>LangoTrainer</h1></header>
+  <main>
+    <section class="panel" id="left">
+      <h2>Audio & Segmenti</h2>
+      <div class="grid">
+        <label class="field">Audio (mp3, m4a, wav, ogg)
+          <input type="file" id="audioFile" accept="audio/*">
+        </label>
+        <div class="row">
+          <button class="btn btn-lg primary" id="analyzeBtn">Segmenta automaticamente</button>
+          <div class="pill" id="analyzeInfo">Carica un file audio…</div>
+        </div>
+        <details>
+          <summary><strong>Parametri avanzati</strong></summary>
+          <div class="row" style="margin-top:10px">
+            <label>Soglia silenzio (dB)
+              <input type="number" id="threshDb" value="-35" step="1">
+            </label>
+            <label>Silenzio minimo (ms)
+              <input type="number" id="minSilMs" value="350" step="10">
+            </label>
+            <label>Lunghezza min. (ms)
+              <input type="number" id="minLenMs" value="1200" step="50">
+            </label>
+            <label>Lunghezza max (ms)
+              <input type="number" id="maxLenMs" value="6000" step="50">
+            </label>
+            <label>Unisci pause brevi
+              <select id="bridgeShort">
+                <option value="true" selected>Sì</option>
+                <option value="false">No</option>
+              </select>
+            </label>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section class="panel" id="right">
+      <h2>Riproduzione</h2>
+      <div class="grid">
+        <div class="wave-wrap"><canvas id="wave"></canvas></div>
+        <div class="controls">
+          <button id="playPause" class="btn btn-lg primary">▶︎/❚❚</button>
+          <button id="stopBtn" class="btn btn-lg ghost">■</button>
+          <button id="prevChunk" class="btn btn-lg ghost">◀︎ Prec (←)</button>
+          <button id="nextChunk" class="btn btn-lg ghost">Succ (→) ▶︎</button>
+          <label style="display:flex; align-items:center; gap:10px">Velocità
+            <input type="range" id="speed" min="0.5" max="1.0" step="0.01" value="1.0">
+          </label>
+          <div class="pill nowrap" id="timeLabel">00:00.000 / 00:00.000</div>
+        </div>
+        <div class="progress"><span id="progressBar"></span></div>
+      </div>
+
+      <div class="grid" style="margin-top:12px">
+        <h2>Segmenti</h2>
+        <div class="list" id="segments"></div>
+      </div>
+
+      <details class="panel" style="margin-top:12px">
+        <summary><strong>Aiuto rapido</strong></summary>
+        <div class="grid" style="margin-top:10px">
+          <div>
+            <p><strong>Flusso base:</strong> Carica l'audio → premi <em>Segmenta automaticamente</em> → usa i tasti <span class="kbd">←</span>/<span class="kbd">→</span> e la waveform per muoverti tra i pezzi.</p>
+            <p><strong>Click sulla waveform:</strong> parte sempre dal <em>primo istante</em> del segmento cliccato.</p>
+            <p><strong>Scorciatoie:</strong>
+              <span class="kbd">Spazio</span> play/pausa,
+              <span class="kbd">←</span> riavvia il segmento (se sei all'inizio passa al precedente),
+              <span class="kbd">→</span> segmento successivo,
+              <span class="kbd">↑</span>/<span class="kbd">↓</span> ± velocità,
+              <span class="kbd">Home</span>/<span class="kbd">End</span> inizio/fine.
+            </p>
+            <p style="color:var(--muted)">Tutto in locale nel tuo browser. Nessun upload.</p>
+          </div>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <audio id="audio" preload="metadata" class="hidden" controls></audio>
+
+  <script>
+    const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
+    const formatTime=s=>{if(!isFinite(s))s=0;const m=Math.floor(s/60),ms=Math.floor((s-Math.floor(s))*1e3),sec=Math.floor(s%60);return String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')+'.'+String(ms).padStart(3,'0')};
+    const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+    const state={audioUrl:null,decoded:null,peaks:null,chunks:[],activeChunkIndex:0,params:{threshDb:-35,minSilMs:350,minLenMs:1200,maxLenMs:6000,bridgeShort:true}};
+    const audio=$("#audio"); let audioCtx=null;
+    const wave=$("#wave"); const wctx=wave.getContext("2d");
+    function initAudioCtx(){ if(!audioCtx){ audioCtx=new (window.AudioContext||window.webkitAudioContext)(); const src=audioCtx.createMediaElementSource(audio); src.connect(audioCtx.destination);} }
+
+    $("#audioFile").addEventListener("change", async e=>{
+      const file=e.target.files?.[0]; if(!file) return;
+      if(state.audioUrl) URL.revokeObjectURL(state.audioUrl);
+      state.audioUrl=URL.createObjectURL(file); audio.src=state.audioUrl; audio.load();
+      initAudioCtx(); if(audioCtx&&audioCtx.state==='suspended'){ audioCtx.resume(); }
+      const arr=await file.arrayBuffer();
+      try{ const abuf=await audioCtx.decodeAudioData(arr.slice(0)); state.decoded=abuf; computePeaks(abuf);
+        $("#analyzeInfo").textContent="Audio caricato. Durata: "+formatTime(abuf.duration);
+      }catch(err){ $("#analyzeInfo").textContent="Impossibile decodificare l'audio ("+err.message+")"; }
+      drawWave();
+    });
+
+    ["threshDb","minSilMs","minLenMs","maxLenMs","bridgeShort"].forEach(id=>{
+      const el=$("#"+id); const update=()=>{ const v=el.type==="number"?Number(el.value):(el.value==="true"); state.params[id==="threshDb"?"threshDb":id]=v; };
+      el.addEventListener("input",update); el.addEventListener("change",update);
+    });
+
+    $("#analyzeBtn").addEventListener("click", ()=>{
+      if(!state.decoded){ $("#analyzeInfo").textContent="Carica prima un file audio."; return; }
+      const t0=performance.now(); const chunks=segmentBySilence(state.decoded,state.params); state.chunks=chunks; state.activeChunkIndex=0;
+      const dt=performance.now()-t0; $("#analyzeInfo").textContent=`Segmenti: ${chunks.length} (in ${(dt|0)} ms)`; renderSegments(); drawWave();
+    });
+
+    function computePeaks(abuf,pixels=2000){
+      const ch0=abuf.getChannelData(0), ch1=abuf.numberOfChannels>1?abuf.getChannelData(1):null, len=ch0.length, step=Math.ceil(len/pixels);
+      const peaks=new Float32Array(pixels*2);
+      for(let i=0;i<pixels;i++){ const start=i*step; let min=1,max=-1;
+        for(let j=0;j<step&&(start+j)<len;j++){ const x0=ch0[start+j], x1=ch1?ch1[start+j]:0, x=ch1?0.5*(x0+x1):x0; if(x<min)min=x; if(x>max)max=x; }
+        peaks[i*2]=min; peaks[i*2+1]=max;
+      }
+      state.peaks={peaks,pixels,duration:abuf.duration};
+    }
+
+    function drawWave(){
+      const width=wave.clientWidth|0, height=wave.clientHeight|0;
+      if(wave.width!==width||wave.height!==height){ wave.width=width; wave.height=height; }
+      wctx.clearRect(0,0,width,height);
+      wctx.fillStyle="#0b0f19"; wctx.fillRect(0,0,width,height);
+
+      if(state.peaks){
+        const {peaks,pixels}=state.peaks, scale=pixels/width;
+        wctx.lineWidth=1; wctx.strokeStyle="rgba(255,255,255,.75)"; wctx.beginPath();
+        for(let x=0;x<width;x++){ const i=Math.floor(x*scale)*2, min=peaks[i], max=peaks[i+1];
+          const y1=(1-(max+1)/2)*height, y2=(1-(min+1)/2)*height; wctx.moveTo(x,y1); wctx.lineTo(x,y2); }
+        wctx.stroke();
+      }
+
+      if(state.chunks&&state.chunks.length>0&&audio.duration){
+        const dur=audio.duration; wctx.fillStyle="rgba(122,162,247,.35)";
+        state.chunks.forEach(seg=>{ const x1=(seg.start/dur)*width, x2=(seg.end/dur)*width; wctx.fillRect(x1,0,Math.max(1,x2-x1),4); wctx.fillRect(x1,height-4,Math.max(1,x2-x1),4); });
+        wctx.lineWidth=1; wctx.strokeStyle="rgba(122,162,247,.85)";
+        state.chunks.forEach((seg,i)=>{ if(i===0&&seg.start<=0.005) return; const x=(seg.start/dur)*width|0; wctx.beginPath(); wctx.moveTo(x,0); wctx.lineTo(x,height); wctx.stroke(); });
+        const endX=width-1; wctx.beginPath(); wctx.moveTo(endX,0); wctx.lineTo(endX,height); wctx.stroke();
+      }
+
+      if(state.chunks.length&&audio.duration){
+        const seg=state.chunks[state.activeChunkIndex]; if(seg){ const dur=audio.duration, x1=(seg.start/dur)*width, x2=(seg.end/dur)*width;
+          wctx.fillStyle="rgba(122,162,247,.12)"; wctx.fillRect(x1,0,Math.max(1,x2-x1),height); }
+      }
+
+      const t=audio.currentTime||0, x=audio.duration?(t/audio.duration)*width:0;
+      wctx.strokeStyle="#86efac"; wctx.lineWidth=2; wctx.beginPath(); wctx.moveTo(x,0); wctx.lineTo(x,height); wctx.stroke();
+    }
+
+    wave.addEventListener("click", e=>{
+      if(!audio.duration) return; const rect=wave.getBoundingClientRect(); const x=e.clientX-rect.left; const t=(x/rect.width)*audio.duration;
+      if(state.chunks.length){ const idx=findSegmentIndexAtTime(t); if(idx!==-1){ state.activeChunkIndex=idx; jumpToChunk(idx,true); renderSegments(); return; } }
+      audio.currentTime=t; if(audio.paused) audio.play();
+    });
+
+    function findSegmentIndexAtTime(t){ for(let i=0;i<state.chunks.length;i++){ const seg=state.chunks[i]; if(t>=seg.start && t<seg.end) return i; } return -1; }
+
+    function segmentBySilence(abuf,{threshDb,minSilMs,minLenMs,maxLenMs,bridgeShort}){
+      const sr=abuf.sampleRate, ch0=abuf.getChannelData(0), ch1=abuf.numberOfChannels>1?abuf.getChannelData(1):null, n=ch0.length;
+      const win=Math.floor(0.02*sr), minSil=Math.floor((minSilMs/1000)*sr), minLen=Math.floor((minLenMs/1000)*sr), maxLen=Math.floor((maxLenMs/1000)*sr), thrLin=Math.pow(10,threshDb/20);
+      let i=0,lastCut=0; const cuts=[0]; let silenceRun=0;
+      const isSilent=idx=>{ let sum=0,c=0; for(let k=0;k<win&&(idx+k)<n;k++){ const x0=ch0[idx+k], x1=ch1?ch1[idx+k]:0, x=ch1?0.5*(x0+x1):x0; sum+=x*x; c++; } const rms=Math.sqrt(sum/Math.max(1,c)); return rms<thrLin; };
+      while(i<n){ if(isSilent(i)) silenceRun+=win; else silenceRun=0;
+        if(silenceRun>=minSil){ const cut=i; if((cut-lastCut)>=minLen){ cuts.push(cut); lastCut=cut; silenceRun=0; } else if(!bridgeShort&&(cut-lastCut)>0){ cuts.push(cut); lastCut=cut; silenceRun=0; } }
+        else if((i-lastCut)>=maxLen){ cuts.push(i); lastCut=i; silenceRun=0; }
+        i+=win;
+      }
+      cuts.push(n); const chunks=[]; for(let j=0;j<cuts.length-1;j++){ const a=cuts[j]/sr, b=cuts[j+1]/sr; if(b-a>0.15) chunks.push({start:a,end:b}); } return chunks;
+    }
+
+    function renderSegments(){
+      const wrap=$("#segments"); wrap.innerHTML="";
+      state.chunks.forEach((seg,idx)=>{
+        const div=document.createElement("div"); div.className="item"+(idx===state.activeChunkIndex?" active":"");
+        const badge=document.createElement("span"); badge.className="pill"; badge.textContent="#"+(idx+1);
+        const title=document.createElement("div"); title.textContent=formatTime(seg.start)+" – "+formatTime(seg.end);
+        const dur=document.createElement("span"); dur.className="pill"; dur.textContent=formatTime(seg.end-seg.start);
+        div.append(badge,title,dur);
+        div.addEventListener("click",()=>{ state.activeChunkIndex=idx; jumpToChunk(idx,true); renderSegments(); });
+        wrap.appendChild(div);
+      });
+    }
+
+    function jumpToChunk(idx,play=false){ const seg=state.chunks[idx]; if(!seg) return; audio.currentTime=seg.start+0.01; if(play&&audio.paused) audio.play(); }
+
+    function prevLikePlayer(){
+      if(!state.chunks.length) return; const seg=state.chunks[state.activeChunkIndex]; const threshold=0.75;
+      if(audio.currentTime-seg.start>threshold){ audio.currentTime=seg.start+0.01; if(audio.paused) audio.play(); }
+      else { state.activeChunkIndex=clamp(state.activeChunkIndex-1,0,state.chunks.length-1); jumpToChunk(state.activeChunkIndex,true); renderSegments(); }
+    }
+
+    $("#prevChunk").addEventListener("click",prevLikePlayer);
+    $("#nextChunk").addEventListener("click",()=>{ state.activeChunkIndex=clamp(state.activeChunkIndex+1,0,state.chunks.length-1); jumpToChunk(state.activeChunkIndex,true); renderSegments(); });
+
+    $("#playPause").addEventListener("click",()=>{ if(audio.paused){ initAudioCtx(); audio.play(); if(audioCtx?.state==='suspended') audioCtx.resume(); } else audio.pause(); });
+    $("#stopBtn").addEventListener("click",()=>{ audio.pause(); audio.currentTime=0; });
+    $("#speed").addEventListener("input",e=>{ audio.playbackRate=Number(e.target.value); });
+
+    function tick(){ $("#timeLabel").textContent=formatTime(audio.currentTime)+" / "+formatTime(audio.duration||0);
+      const p=(audio.duration?(audio.currentTime/audio.duration)*100:0); $("#progressBar").style.width=p.toFixed(2)+"%"; drawWave(); requestAnimationFrame(tick); }
+    requestAnimationFrame(tick);
+
+    window.addEventListener("keydown",e=>{
+      if(['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) return;
+      if(e.code==="Space"){ e.preventDefault(); $("#playPause").click(); }
+      else if(e.code==="ArrowLeft"){ e.preventDefault(); $("#prevChunk").click(); }
+      else if(e.code==="ArrowRight"){ e.preventDefault(); $("#nextChunk").click(); }
+      else if(e.code==="ArrowUp"){ e.preventDefault(); const s=clamp(audio.playbackRate+0.01,0.5,1.0); $("#speed").value=s; $("#speed").dispatchEvent(new Event("input")); }
+      else if(e.code==="ArrowDown"){ e.preventDefault(); const s=clamp(audio.playbackRate-0.01,0.5,1.0); $("#speed").value=s; $("#speed").dispatchEvent(new Event("input")); }
+      else if(e.code==="Home"){ e.preventDefault(); audio.currentTime=0; }
+      else if(e.code==="End"){ e.preventDefault(); audio.currentTime=audio.duration||0; }
+    });
+
+    audio.addEventListener("timeupdate",()=>{ $("#timeLabel").textContent=formatTime(audio.currentTime)+" / "+formatTime(audio.duration||0); });
+    audio.addEventListener("loadedmetadata",()=>{ $("#timeLabel").textContent=formatTime(0)+" / "+formatTime(audio.duration||0); drawWave(); });
+    audio.addEventListener("ended",()=>{ if(state.chunks.length){ state.activeChunkIndex=clamp(state.activeChunkIndex+1,0,state.chunks.length-1); jumpToChunk(state.activeChunkIndex,false); renderSegments(); } });
+  </script>
+</body>
+</html>
